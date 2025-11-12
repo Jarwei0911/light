@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Breathing Light</title>
+<style>
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+}
+body {
+  background: black;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-family: sans-serif;
+  overflow: hidden;
+}
+#canvas-container {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+canvas {
+  background: black;
+  max-width: 100%;
+  max-height: 100%;
+  border: 2px solid white;
+}
+.controls {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+  flex-wrap: wrap;
+  width: 95%;
+  box-sizing: border-box;
+}
+input[type="range"] {
+  flex: 1;
+  min-width: 150px;
+}
+button {
+  background: white;
+  color: black;
+  border: none;
+  padding: 6px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: bold;
+}
+</style>
+</head>
+<body>
+
+<div id="canvas-container">
+  <canvas id="breathCanvas"></canvas>
+</div>
+
+<div class="controls">
+  <input id="timeline" type="range" min="0" max="180" step="0.01" value="0">
+  <button id="toggleBtn">Pause</button>
+</div>
+
+<script>
+const canvas = document.getElementById("breathCanvas");
+const ctx = canvas.getContext("2d");
+const toggleBtn = document.getElementById("toggleBtn");
+const timeline = document.getElementById("timeline");
+
+const duration = 180; 
+let time = 0;
+let running = true;
+let phase = 0;
+
+function resizeCanvas() {
+  const container = document.getElementById('canvas-container');
+  const containerWidth = container.clientWidth;
+  const containerHeight = container.clientHeight;
+  const ratio = 16 / 9;
+  let width = containerWidth;
+  let height = width / ratio;
+  if (height > containerHeight) {
+    height = containerHeight;
+    width = height * ratio;
+  }
+  canvas.width = width;
+  canvas.height = height;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function bpmToHz(bpm) { return bpm / 60; }
+
+function getBreathFrequency(t) {
+  if (t < 30) { 
+    const progress = t / 30;
+    const bpm = 47 - (47 - 37) * progress;
+    return bpmToHz(bpm);
+  } else if (t < 60) { 
+    const progress = (t - 30) / 30;
+    const bpm = 37 - (37 - 25) * progress;
+    return bpmToHz(bpm);
+  } else if (t < 90) { 
+    return bpmToHz(25);
+  } else if (t < 140) {
+    const progress = (t - 90) / 50;
+    const bpm = 25 - (25 - 17) * progress;
+    return bpmToHz(bpm);
+  } else { 
+    return bpmToHz(17);
+  }
+}
+
+function getBreathIntensity(t) {
+  if (t < 30) {
+    const progress = t / 30;
+    return 0.85 + 0.1 * Math.sin(progress * Math.PI / 2);
+  } else if (t < 160) {
+    const progress = (t - 30) / 130;
+    return 0.95 - 0.1 * progress;
+  } else {
+    return 0.85;
+  }
+}
+
+const FIXED_DT = 0.016; 
+
+function draw() {
+  const freq = getBreathFrequency(time);
+  const intensity = getBreathIntensity(time);
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (running && time < duration) {
+    phase += freq * FIXED_DT * Math.PI * 2;
+    time += FIXED_DT;
+    if (time >= duration) {
+      time = duration;
+      running = false;
+      toggleBtn.textContent = "Play";
+    }
+    timeline.value = time;
+  }
+
+  const breath = Math.pow((Math.cos(phase) * -0.5 + 0.5), 1.4) * intensity;
+  const brightness = Math.floor(breath * 255);
+
+  const gradient = ctx.createLinearGradient(0, 0, canvas.width, 0);
+  gradient.addColorStop(0.0, `rgba(${brightness},${brightness},${brightness},0)`);
+  gradient.addColorStop(0.25, `rgba(${brightness},${brightness},${brightness},0.35)`);
+  gradient.addColorStop(0.5, `rgba(${brightness},${brightness},${brightness},1)`);
+  gradient.addColorStop(0.75, `rgba(${brightness},${brightness},${brightness},0.35)`);
+  gradient.addColorStop(1.0, `rgba(${brightness},${brightness},${brightness},0)`);
+
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  requestAnimationFrame(draw);
+}
+
+toggleBtn.addEventListener("click", () => {
+  if (!running && time >= duration) {
+    time = 0;
+    phase = 0;
+  }
+  running = !running;
+  toggleBtn.textContent = running ? "Pause" : "Play";
+});
+
+timeline.addEventListener("input", () => {
+  const newTime = parseFloat(timeline.value);
+  if (newTime >= duration) {
+    time = duration;
+    if (running) {
+      running = false;
+      toggleBtn.textContent = "Play";
+    }
+  }
+  const oldFreq = getBreathFrequency(time);
+  const newFreq = getBreathFrequency(newTime);
+  if (oldFreq > 0 && newFreq > 0) phase *= newFreq / oldFreq;
+  time = newTime;
+});
+
+requestAnimationFrame(draw);
+</script>
+
+</body>
+</html>
+
